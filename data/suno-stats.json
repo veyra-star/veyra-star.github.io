@@ -63,6 +63,13 @@
     "songs": 27
   },
   {
+    "date": "2026-11-22",
+    "followers": 210,
+    "plays": "3.8K",
+    "likes": 598,
+    "songs": 27
+  },
+  {
     "date": "2026-11-23",
     "followers": 212,
     "plays": "3.9K",
@@ -70,10 +77,31 @@
     "songs": 27
   },
   {
+    "date": "2026-11-24",
+    "followers": 216,
+    "plays": "3.9K",
+    "likes": 615,
+    "songs": 27
+  },
+  {
+    "date": "2026-11-28",
+    "followers": 221,
+    "plays": "4.0K",
+    "likes": null,
+    "songs": null
+  },
+  {
     "date": "2026-11-30",
     "followers": 226,
     "plays": "4.0K",
     "likes": 622,
+    "songs": 27
+  },
+  {
+    "date": "2026-12-02",
+    "followers": 229,
+    "plays": "4.1K",
+    "likes": 627,
     "songs": 27
   }
 ]
