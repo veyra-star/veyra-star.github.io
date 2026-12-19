@@ -1,35 +1,26 @@
-const fallback=[{date:'2026-10-31',followers:171,plays:'3.1K',likes:500,songs:23}];
-let sharedRecords=fallback, records=[];
-const dateFormat=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
-const shortDate=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short',timeZone:'UTC'});
-const dateOf=s=>new Date(s+'T12:00:00Z');
-function numeric(value){
-  if(typeof value==='number') return Number.isFinite(value)?value:null;
-  const match=String(value).trim().replace(',','.').match(/^(\d+(?:\.\d+)?)\s*([kKmM])?$/);
-  if(!match)return null;
-  return Number(match[1])*(match[2]?.toLowerCase()==='k'?1000:match[2]?.toLowerCase()==='m'?1000000:1);
-}
+'use strict';
+let records=[],metric='followers',range='all';
+const fmt=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const shortFmt=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+const dateOf=s=>new Date(s+'T12:00:00Z'), labels={followers:'Followers',plays:'Plays',likes:'Likes',songs:'Publications'};
+const $=id=>document.getElementById(id);
+function numeric(v){if(typeof v==='number')return Number.isFinite(v)?v:null;const m=String(v??'').trim().match(/^(\d+(?:[.,]\d+)?)\s*([kKmM])?$/);return m?Number(m[1].replace(',','.'))*(m[2]?.toLowerCase()==='k'?1000:m[2]?.toLowerCase()==='m'?1000000:1):null}
+function rounded(v){return typeof v==='string'&&/[kKmM]/.test(v)}
+const display=v=>v==null?'—':String(v);
 const svgNS='http://www.w3.org/2000/svg';
-function element(name,attributes,content){const e=document.createElementNS(svgNS,name);for(const [k,v] of Object.entries(attributes))e.setAttribute(k,v);if(content!==undefined)e.textContent=content;return e;}
-function chart(){
- const metric=document.getElementById('metric').value, svg=document.getElementById('chart'), status=document.getElementById('chart-status');
- const points=[...records].reverse().map(r=>({date:r.date,raw:r[metric],value:numeric(r[metric])})).filter(r=>r.value!==null);
- svg.replaceChildren();svg.setAttribute('aria-label','Grafico '+document.getElementById('metric').selectedOptions[0].textContent);
- if(!points.length){status.textContent='Nessun dato disponibile per questo grafico.';return}
- const vals=points.map(p=>p.value), lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max((hi-lo)*.18,hi*.03,1),min=Math.max(0,lo-pad),max=hi+pad;
- for(let i=0;i<3;i++){const y=20+i*88,v=max-(max-min)*i/2;svg.append(element('line',{x1:58,y1:y,x2:700,y2:y,class:'chart-grid'}),element('text',{x:48,y:y+4,'text-anchor':'end',class:'chart-axis'},Math.round(v).toLocaleString('it-IT')))}
- const coords=points.map((p,i)=>({x:points.length===1?379:58+i*642/(points.length-1),y:196-(p.value-min)/(max-min)*176,...p}));
- if(coords.length>1)svg.append(element('polyline',{points:coords.map(p=>p.x+','+p.y).join(' '),class:'chart-line'}));
- coords.forEach((p,i)=>{const dot=element('circle',{cx:p.x,cy:p.y,r:6,class:'chart-point'});dot.append(element('title',{},shortDate.format(dateOf(p.date))+': '+p.raw));svg.append(dot);if(coords.length<=6||i===0||i===coords.length-1)svg.append(element('text',{x:p.x,y:230,'text-anchor':'middle',class:'chart-axis'},shortDate.format(dateOf(p.date))))});
- const approximate=metric==='plays'&&points.some(p=>/[kKmM]/.test(String(p.raw)));
- status.textContent=(points.length===1?'Per mostrare la crescita serve almeno un’altra rilevazione.':'Ogni punto rappresenta una rilevazione salvata.')+(approximate?' Gli ascolti indicati con K o M sono arrotondati da Suno.':'');
-}
-function render(){
- const merged=new Map();for(const r of sharedRecords)merged.set(r.date,r);records=[...merged.values()].filter(r=>r&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)).sort((a,b)=>b.date.localeCompare(a.date));
- if(!records.length)return;
- const latest=records[0];for(const id of ['followers','plays','likes','songs']) document.getElementById(id).textContent=latest[id]??'—';
- document.getElementById('updated').textContent='Ultima rilevazione: '+dateFormat.format(dateOf(latest.date));
- const body=document.getElementById('rows');body.replaceChildren();for(const record of records){const row=document.createElement('tr');for(const value of [dateFormat.format(dateOf(record.date)),record.followers,record.plays,record.likes,record.songs]){const cell=document.createElement('td');cell.textContent=value??'—';row.append(cell)}body.append(row)}chart();
-}
-document.getElementById('metric').addEventListener('change',chart);
-render();fetch('./data/suno-stats.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('unavailable');return r.json()}).then(data=>{if(Array.isArray(data)&&data.length){sharedRecords=data;render()}}).catch(()=>{});
+function elem(tag,attrs={},text){const e=document.createElementNS(svgNS,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));if(text!==undefined)e.textContent=text;return e}
+function compact(v){return v>=1000000?(v/1000000).toFixed(1).replace(/\.0$/,'')+'M':v>=1000?(v/1000).toFixed(1).replace(/\.0$/,'')+'K':Math.round(v).toLocaleString('en-GB')}
+function draw(){const svg=$('chart');svg.replaceChildren();$('growth-title').textContent=labels[metric];svg.setAttribute('aria-label',labels[metric]+' over time');const chosen=range==='recent'?records.slice(0,6):records;const pts=chosen.slice().reverse().filter(r=>numeric(r[metric])!==null).map(r=>({date:r.date,value:numeric(r[metric]),raw:r[metric]}));if(!pts.length){$('chart-value').textContent='No data available';$('chart-status').textContent='';return}
+const minValue=Math.min(...pts.map(p=>p.value)),maxValue=Math.max(...pts.map(p=>p.value)),pad=Math.max((maxValue-minValue)*.15,maxValue*.025,1);const lo=Math.max(0,minValue-pad),hi=maxValue+pad;
+const x1=61,x2=731,y1=21,y2=230,t0=dateOf(pts[0].date).valueOf(),t1=dateOf(pts.at(-1).date).valueOf();
+const coords=pts.map(p=>({...p,x:t1===t0?(x1+x2)/2:x1+(dateOf(p.date).valueOf()-t0)/(t1-t0)*(x2-x1),y:y2-(p.value-lo)/(hi-lo)*(y2-y1)}));
+for(let i=0;i<5;i++){const y=y1+(y2-y1)*i/4;svg.append(elem('line',{x1,y1:y,x2,y2:y,class:'chart-grid'}),elem('text',{x:x1-10,y:y+4,'text-anchor':'end',class:'chart-axis'},compact(hi-(hi-lo)*i/4)))}
+if(coords.length>1){const poly=coords.map(p=>p.x+','+p.y).join(' ');const defs=elem('defs');const grad=elem('linearGradient',{id:'chart-fill',x1:'0',x2:'0',y1:'0',y2:'1'});grad.append(elem('stop',{offset:'0%','stop-color':'#bd98c7','stop-opacity':'.48'}),elem('stop',{offset:'100%','stop-color':'#dfc9e6','stop-opacity':'.03'}));defs.append(grad);svg.append(defs,elem('polygon',{points:coords[0].x+','+y2+' '+poly+' '+coords.at(-1).x+','+y2,fill:'url(#chart-fill)'}),elem('polyline',{points:poly,class:'chart-line'}))}
+function selectPoint(p){$('chart-value').textContent=shortFmt.format(dateOf(p.date))+' · '+display(p.raw)+' '+labels[metric].toLowerCase()}
+const labelIndexes=new Set([0,coords.length-1]);if(coords.length>=4){labelIndexes.add(Math.round((coords.length-1)/2));}
+coords.forEach((p,i)=>{const dot=elem('circle',{cx:p.x,cy:p.y,r:i===coords.length-1?6:4.7,class:'chart-dot'+(i===coords.length-1?' last':''),tabindex:'0','aria-label':fmt.format(dateOf(p.date))+': '+display(p.raw)});dot.append(elem('title',{},fmt.format(dateOf(p.date))+': '+display(p.raw)));for(const event of ['pointerenter','focus','click'])dot.addEventListener(event,()=>selectPoint(p));svg.append(dot);if(labelIndexes.has(i))svg.append(elem('text',{x:p.x,y:263,'text-anchor':i===0?'start':i===coords.length-1?'end':'middle',class:'chart-axis'},shortFmt.format(dateOf(p.date))))});
+selectPoint(coords.at(-1));$('chart-status').textContent=metric==='plays'&&pts.some(p=>rounded(p.raw))?'Plays are approximate because Suno rounds the displayed total.':'Select a point to see its date and value.';}
+function render(){const current=records[0];if(!current)return;const previous=records[1];$('updated').textContent='Updated '+fmt.format(dateOf(current.date));for(const key of Object.keys(labels)){const value=current[key];$(key).textContent=display(value);const d=$('delta-'+key),a=numeric(value),b=numeric(previous?.[key]);if(a===null||b===null){d.textContent='Previous data unavailable';continue}const diff=a-b;d.classList.toggle('positive',diff>0);d.classList.toggle('negative',diff<0);d.textContent=(rounded(value)||rounded(previous?.[key])?'≈ ':'')+(diff>0?'+':'')+Math.round(diff).toLocaleString('en-GB')+' vs previous update'}
+$('rows').replaceChildren();for(const r of records){const tr=document.createElement('tr');for(const v of [fmt.format(dateOf(r.date)),r.followers,r.plays,r.likes,r.songs]){const td=document.createElement('td');td.textContent=display(v);tr.append(td)}$('rows').append(tr)}draw()}
+document.querySelectorAll('[data-metric]').forEach(b=>b.addEventListener('click',()=>{metric=b.dataset.metric;document.querySelectorAll('[data-metric]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));draw()}));document.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>{range=b.dataset.range;document.querySelectorAll('[data-range]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));draw()}));
+fetch('./data/suno-stats.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{records=[...new Map(data.filter(r=>r&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)).map(r=>[r.date,r])).values()].sort((a,b)=>b.date.localeCompare(a.date));render()}).catch(()=>{$('updated').textContent='Statistics unavailable';$('chart-status').textContent='Could not load the saved snapshots. Please reload later.'});
